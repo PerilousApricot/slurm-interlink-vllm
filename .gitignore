@@ -1,0 +1,31 @@
+# ── SLURM runtime state (regenerated on every start) ──────────────
+state/
+spool/
+logs/
+jobs/
+*.pid
+
+# ── interLink runtime ─────────────────────────────────────────────
+interlink/jobs/
+interlink/plugin.log
+# 40MB binary — fetch via interlink/get-plugin.sh (checksum-verified)
+interlink-plugin
+
+# ── heavy artifacts (fetch via vllm/get-sif.sh, vllm/get-model.sh) ─
+*.sif
+vllm/*.tgz
+.tmp/
+
+# ── model weights + caches (small metadata files ARE committed) ───
+vllm/model/model.safetensors
+vllm/model/.cache/
+vllm/model/onnx/
+vllm/model/runs/
+vllm/model/training_args.bin
+# LFS attrs from the model's original repo
+vllm/model/.gitattributes
+
+# ── scratch from the abandoned local-build era ────────────────────
+vllm/*.log
+vllm/gdb-bt.txt
+.DS_Store

@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: vllm-cpu
+  annotations:
+    slurm-job.vk.io/flags: "--time=02:00:00"
+    slurm-job.vk.io/singularity-mounts: "--bind /home/hermes/slurm-demo/vllm/model:/model:ro"
+    slurm-job.vk.io/singularity-options: "--env VLLM_TARGET_DEVICE=cpu --env VLLM_CPU_KVCACHE_SPACE=1"
+spec:
+  restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/hostname: interlink-slurm-node
+  tolerations:
+    - key: virtual-node.interlink/no-schedule
+      operator: Exists
+  containers:
+  - image: /home/hermes/slurm-demo/vllm/vllm-cpu.sif
+    imagePullPolicy: IfNotPresent
+    name: vllm
+    command: ["vllm", "serve", "/model", "--port", "8000", "--max-model-len", "1024", "--dtype", "bfloat16", "--max-num-seqs", "4", "--enforce-eager", "--host", "0.0.0.0"]
+    ports:
+    - containerPort: 8000
+      name: http
+      protocol: TCP
+    resources:
+      limits:
+        memory: 6Gi
+        cpu: "4"

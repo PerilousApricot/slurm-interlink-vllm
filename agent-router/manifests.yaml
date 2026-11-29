@@ -1,0 +1,137 @@
+# Agent Router (AI Gateway) demo — routes model "slurm-tiny-llama" to the
+# vLLM service that interLink creates per SLURM job (ns default-shadow).
+# The EG Backend uses type=KubernetesService (EG >= 1.10): it tracks the
+# service's EndpointSlices live, so when the pod/job dies the endpoints
+# drain and return when the job is resubmitted (layer 6 demo).
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: aigw-run
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: slurm-gateway
+  namespace: default
+spec:
+  gatewayClassName: aigw-run
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 8080
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: slurm-envoy
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: slurm-envoy
+  namespace: default
+spec:
+  telemetry:
+    accessLog:
+      settings:
+        - sinks:
+            - type: File
+              file:
+                path: /dev/stdout
+          format:
+            type: JSON
+            json:
+              start_time: "%START_TIME%"
+              gen_ai.request.model: "%REQ(X-AI-EG-MODEL)%"
+              method: "%REQ(:METHOD)%"
+              request_path: "%REQ(:PATH)%"
+              response_code: "%RESPONSE_CODE%"
+              duration: "%DURATION%"
+              upstream_host: "%UPSTREAM_HOST%"
+              upstream_cluster: "%UPSTREAM_CLUSTER%"
+              x-envoy-upstream-service-time: "%RESP(X-ENVOY-UPSTREAM-SERVICE-TIME)%"
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIGatewayRoute
+metadata:
+  name: slurm-route
+  namespace: default
+spec:
+  parentRefs:
+    - name: slurm-gateway
+      kind: Gateway
+      group: gateway.networking.k8s.io
+  rules:
+    - matches:
+        - headers:
+            - type: Exact
+              name: x-ai-eg-model
+              value: slurm-tiny-llama
+      backendRefs:
+        - name: slurm-backend
+          namespace: default
+      timeouts:
+        request: 300s
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: slurm-vllm-backend
+  namespace: default-shadow   # MUST share a namespace with the referenced Service
+spec:
+  type: KubernetesService
+  kubernetesService:
+    name: vllm-cpu-default
+    port: 8000
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIServiceBackend
+metadata:
+  name: slurm-backend
+  namespace: default
+spec:
+  schema:
+    name: OpenAI
+  backendRef:
+    name: slurm-vllm-backend
+    kind: Backend
+    group: gateway.envoyproxy.io
+    namespace: default-shadow
+  # vLLM serves model "/model"; expose it under a friendly name.
+  bodyMutation:
+    set:
+      - path: model
+        value: /model
+---
+# The aieg-generated HTTPRoute (ns default) references the EG Backend in
+# default-shadow → Gateway API requires a ReferenceGrant in the TARGET ns.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: slurm-route-to-shadow-backend
+  namespace: default-shadow
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: default
+  to:
+    - group: gateway.envoyproxy.io
+      kind: Backend
+      name: slurm-vllm-backend
+---
+# EG's default 32kiB buffer limit is too small for AI workloads.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: slurm-buffer
+  namespace: default
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: slurm-gateway
+  connection:
+    bufferLimit: 50Mi
