@@ -13,5 +13,6 @@ else
 fi
 
 "$KIND_BIN" get kubeconfig --name "$KIND_CLUSTER" > "$KUBECONFIG"
-wait_for 240 "kind node Ready" k wait --for=condition=Ready --timeout=4m nodes
+# NB: kubectl >= ~1.37 requires --all (or explicit names) for resource-type waits
+wait_for 240 "kind node Ready" k wait --for=condition=Ready --all --timeout=4m nodes
 log "L2 ok (kubeconfig: $KUBECONFIG)"

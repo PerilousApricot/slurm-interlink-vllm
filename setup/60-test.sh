@@ -20,10 +20,11 @@ URL="http://$NODEIP:$NP"
 echo "  gateway: $URL"
 
 probe() {
+  # curl prints 000 itself on failure — don't double it with a fallback echo
   curl -s -m 120 -o /tmp/l6-probe.json -w '%{http_code}' \
     "$URL/v1/chat/completions" -H 'Content-Type: application/json' \
     -d '{"model":"slurm-tiny-llama","messages":[{"role":"user","content":"Say one short sentence."}],"max_tokens":32}' \
-    2>/dev/null || echo 000
+    2>/dev/null || true
 }
 
 wait_for_200() { # wait_for_200 <timeout-seconds>

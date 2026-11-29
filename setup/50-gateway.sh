@@ -27,6 +27,6 @@ helm template oci://docker.io/envoyproxy/gateway-crds-helm --version v1.10.0 \
 k apply -f "$ROOT/agent-router/manifests.yaml"
 
 wait_for 240 "gateway pods Ready" \
-  k wait --for=condition=Ready --timeout=4m pods -n envoy-gateway-system \
+  k wait --for=condition=Ready --all --timeout=4m pods -n envoy-gateway-system \
       -l gateway.envoyproxy.io/owning-gateway-name=slurm-gateway
 log "L5 ok"
