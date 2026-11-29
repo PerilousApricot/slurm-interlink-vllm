@@ -45,7 +45,12 @@ python3 -c "import json;d=json.load(open('/tmp/l6-probe.json'));print('  complet
 if [ "${DRAIN_TEST:-0}" = "1" ]; then
   log "drain test: killing pod..."
   k delete pod vllm-cpu -n default --wait=false
-  sleep 15
+  # RACE: applying while the old pod is still terminating makes kubectl
+  # "configure" the dying resource instead of creating the new one (the pod
+  # then simply vanishes and the gateway never recovers). Wait for it to be
+  # fully gone first.
+  wait_for 180 "old pod fully gone" \
+    bash -c "! kubectl -n default get pod vllm-cpu >/dev/null 2>&1"
   code=$(probe); echo "  drained probe: HTTP $code (expect 500 — no upstream)"
   k apply -f "$ROOT/vllm/vllm-pod.yaml"
   log "resubmitted — waiting for recovery..."
