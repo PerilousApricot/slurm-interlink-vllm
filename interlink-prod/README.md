@@ -40,6 +40,10 @@ assets. `interlink/get-plugin.sh` in this repository does the same, pinned.)
 
 ## 3. Config + service (ssam01)
 
+> **Rootless option:** `ssam01-user/` does the same install entirely under
+> `$HOME` via a `systemctl --user` unit (`./install.sh`, only root touchpoint
+> is `loginctl enable-linger`). Pick one variant, not both.
+
 ```bash
 install -d /etc/interlink
 install -m 0644 ssam01/SlurmConfig.yaml /etc/interlink/SlurmConfig.yaml
