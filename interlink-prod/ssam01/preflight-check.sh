@@ -29,16 +29,32 @@ job=$(sbatch --parsable --output="$OUT" \
   --wrap='hostname; if test -w '"$ROOT"'; then echo MOUNT-OK; fi; if command -v apptainer >/dev/null 2>&1 || command -v singularity >/dev/null 2>&1; then echo APPTAINER-OK; else echo APPTAINER-MISSING; fi' 2>&1)
 if [ -n "$job" ] && [ "${job//[^0-9]/}" = "$job" ]; then
   scontrol wait_jobid="$job" MaxWait=120 >/dev/null 2>&1 || true
-  NODE=$(head -1 "$OUT" 2>/dev/null)
-  if grep -q MOUNT-OK "$OUT" 2>/dev/null; then
-    ok "compute node $NODE sees+writes $ROOT (job $job)"
+  # Ask the CONTROLLER who ran it and what happened — the output file can be
+  # empty precisely because the node's ceph is broken, so it can't be the only source.
+  JOBINFO=$(scontrol show job "$job" 2>/dev/null | tr ' ' '\n')
+  NODE=$(echo "$JOBINFO" | sed -n 's/^NodeList=//p' | head -1)
+  STATE=$(echo "$JOBINFO" | sed -n 's/^JobState=\([A-Z_]*\).*/\1/p' | head -1)
+  [ -n "$NODE" ] && [ "$NODE" != "None assigned" ] || NODE="(never assigned a node)"
+  echo "  job $job: state=$STATE node=$NODE"
+  if [ "$STATE" = "PENDING" ]; then
+    bad "job $job still PENDING after 120s on $NODE — mount/runtime checks not performed; reason: $(echo "$JOBINFO" | sed -n 's/^Reason=//p' | head -1)"
   else
-    bad "job $job did not confirm $ROOT — ceph not mounted/writable on compute nodes; state: $(cat "$OUT" 2>/dev/null)"
-  fi
-  if grep -q APPTAINER-OK "$OUT" 2>/dev/null; then
-    ok "compute node $NODE has apptainer/singularity on PATH"
-  else
-    bad "compute node $NODE has NO apptainer/singularity on PATH — jobs will exit 127 (fix SlurmConfig SingularityPath or install it)"
+    if grep -q MOUNT-OK "$OUT" 2>/dev/null; then
+      ok "compute node $NODE sees+writes $ROOT"
+    elif [ -s "$OUT" ]; then
+      bad "compute node $NODE ran the probe but $ROOT is NOT mounted/writable there (output proves the node could write its OWN path — see below)"
+    else
+      bad "compute node $NODE produced NO output file at $ROOT/.preflight.* — if it could not write there, that IS the ceph failure (or slurmd writes spool instead)"
+    fi
+    if grep -q APPTAINER-OK "$OUT" 2>/dev/null; then
+      ok "compute node $NODE has apptainer/singularity on PATH"
+    elif grep -q APPTAINER-MISSING "$OUT" 2>/dev/null; then
+      bad "compute node $NODE has NO apptainer/singularity on PATH (may be behind 'module load' — check 'module avail apptainer') — jobs will exit 127"
+    else
+      bad "apptainer check inconclusive on $NODE (probe output missing)"
+    fi
+    echo "  ---- probe output from $NODE ----"; sed 's/^/  | /' "$OUT" 2>/dev/null || echo "  | <file empty or unreadable>"
+    echo "  --------------------------------"
   fi
   squeue -j "$job" -h 2>/dev/null | grep -q . && scancel "$job" 2>/dev/null
 else
