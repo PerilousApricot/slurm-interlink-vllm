@@ -12,7 +12,9 @@ k8s_rollback() {
   # everything this function tears down.
   echo "! context: $(kubectl config current-context)"
   kubectl delete -f k8s/csr-approver.yaml --ignore-not-found
-  helm uninstall interlink -n interlink 2>/dev/null || true
+  # --no-hooks: the chart's pre-delete hook image is bitnami/kubectl, which no
+  # longer exists on Docker Hub (catalog purged) — the hook can never run.
+  helm uninstall interlink -n interlink --no-hooks 2>/dev/null || true
   # chart's pre-delete hook drains the VK; the node object should follow. If it lingers:
   kubectl delete node interlink-slurm-node --ignore-not-found --wait=false
   kubectl get ns interlink >/dev/null 2>&1 && kubectl delete ns interlink --wait=false

@@ -54,11 +54,11 @@ spec:
           restartPolicy: Never
           containers:
             - name: approver
-              image: bitnami/kubectl:1.31
-              command: ["/bin/bash", "-c"]
+              image: alpine/k8s:1.31.13   # bitnami/kubectl is DEAD upstream (catalog purged) — do not use
+              command: ["/bin/sh", "-c"]  # sh, not bash: guaranteed on alpine; script needs no bash-isms
               args:
                 - |
-                  set -euo pipefail
+                  set -eu
                   pending=$(kubectl get csr -o go-template='{{range .items}}{{if and (not .status.conditions) (eq .spec.signerName "kubernetes.io/kubelet-serving") (eq .spec.username "system:serviceaccount:interlink:interlink-slurm-node")}}{{.metadata.name}}{{"\n"}}{{end}}{{end}}')
                   for csr in $pending; do
                     echo "approving $csr"
