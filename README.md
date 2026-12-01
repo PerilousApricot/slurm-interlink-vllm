@@ -95,6 +95,16 @@ If you relocate the checkout:
 make rewire DEST=/new/path
 ```
 
+## Production deployment
+
+`interlink-prod/` is the distillation of this demo into a real two-host site
+layout: the interLink SLURM sidecar running on a submit host, and the virtual
+node + API deployed as a Helm release in a separate Kubernetes cluster behind
+a private ingress. It carries the pinned version triple, the wstunnel ingress
+values, a preflight check, and the systemd/csr-approver units. See
+[interlink-prod/README.md](interlink-prod/README.md).
+
+
 ## Known limits
 
 - No cgroup enforcement (cgroup2 not delegated to the user) — job memory/CPU

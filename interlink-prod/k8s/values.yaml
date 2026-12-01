@@ -1,0 +1,77 @@
+# interLink helm values — prod, slurm host = ssam01.vm.accre.dev
+# Chart: oci://ghcr.io/interlink-hq/interlink-helm-chart/interlink --version 0.6.2
+# Tunnel: STOCK ingress path (chart-bundled nginx template, verified against
+# the pulled 0.6.2 chart). DNS: *.k8s.vampire must resolve to the private
+# ingress IP. (The old kind-demo NodePort customTemplate is gone.)
+
+nodeName: interlink-slurm-node
+
+interlink:
+  enabled: true
+  image: ghcr.io/interlink-hq/interlink/interlink:0.6.3   # pinned, see virtualNode.image note
+  address: "http://localhost"
+  port: 3000
+  pluginEndpoint:
+    # Same-subnet: the in-cluster API talks to the sidecar directly.
+    # Verify it resolves INSIDE cluster pods:
+    #   kubectl run -rm --restart=Never --image=busybox il-dns -- nslookup ssam01.vm.accre.dev
+    url: "http://ssam01.vm.accre.dev"
+    port: "4001"
+  logging:
+    verboseLogging: false
+
+# The plugin does NOT run in-cluster (it needs sbatch + munge on ssam01).
+plugin:
+  enabled: false
+
+virtualNode:
+  # PINNED component images (chart 0.6.2 defaults these to :latest — do NOT
+  # rely on that in prod: a pod restart would silently pull newer components
+  # while the sidecar stays 0.6.3). Chart 0.6.2 + components 0.6.3 + sidecar
+  # 0.6.3 is the matched, E2E-verified triple (all released 2026-11-16).
+  # Upgrade rule: bump all three together.
+  image: ghcr.io/interlink-hq/interlink/virtual-kubelet-inttw:0.6.3
+  resources:
+    # Advertised capacity of the virtual node. Set from `sinfo -o "%D %P %c %m"`
+    # across your partitions (this is what the k8s scheduler believes).
+    CPUs: 64
+    memGiB: 256
+    pods: 100
+  network:
+    enableTunnel: true
+    # Each exposed-port pod gets ingress host <svc>-<namespace>.k8s.vampire
+    # (e.g. vllm-cpu-default-shadow.k8s.vampire). Needs the wildcard record:
+    #   *.k8s.vampire  A  <private ingress IP>
+    wildcardDNS: "k8s.vampire"
+    # Bundled template ships class "nginx". If your controller is traefik set
+    # templateType: "traefik" instead (the chart carries that variant too).
+    templateType: "nginx"
+    # Private network: plain ws over ingress :80, guarded by wstunnel's random
+    # upgrade-path password (--restrict-http-upgrade-path-prefix). If you later
+    # enable ingressTLS, the wstunnel command below must dial wss://:443 — the
+    # stock default silently stays ws//:80.
+    ingressTLS: false
+    # Stock default downloads wstunnel from GitHub into EVERY job's workdir on
+    # every run. This variant caches it under mltfpilot's home — which is
+    # CephFS — so the cluster downloads it once, ever. Compute nodes still need
+    # first-run egress to github.com; if they never have egress, pre-stage
+    # ~/.cache/interlink/wstunnel-v10.4.4/wstunnel in the home yourself.
+    #
+    # PITFALL (validated twice in demo): the API Go-Sprintf's this string with
+    # exactly 3 verbs (randomPassword, -R forward spec, ingress-endpoint host).
+    # A command that doesn't consume all three emits a literal "%!(EXTRA ...)"
+    # line into the generated job.slurm and breaks bash. Third verb here =
+    # the <svc>-<ns>.k8s.vampire host, dialed on ingress port 80.
+    wstunnelCommand: |
+      WSTUNNEL_DIR="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/interlink/wstunnel-v10.4.4"; if [ ! -x "$WSTUNNEL_DIR/wstunnel" ]; then mkdir -p "$WSTUNNEL_DIR" && curl -L -f -k https://github.com/interlink-hq/interlink-artifacts/raw/main/wstunnel/v10.4.4/linux-amd64/wstunnel -o "$WSTUNNEL_DIR/wstunnel.$$" && chmod +x "$WSTUNNEL_DIR/wstunnel.$$" && mv -f "$WSTUNNEL_DIR/wstunnel.$$" "$WSTUNNEL_DIR/wstunnel"; fi; "$WSTUNNEL_DIR/wstunnel" client --http-upgrade-path-prefix %s %s ws://%s:80 &
+
+    # ALTERNATIVE worth knowing: chart 0.6.2 also ships shadowMode: "ssh"
+    # (ssh.loginHost: ssam01.vm.accre.dev, ssh.user: mltfpilot) where the
+    # shadow pod dials OUT to the SLURM host to reach job ports — no ingress
+    # and no compute-node egress at all. Kept as a comment; the ingress path
+    # above is cleaner for your site.
+
+OAUTH:
+  enabled: false
+  # With OAUTH off the sidecar's :4001 has NO authentication — firewall it to
+  # the k8s node IPs only (README step 4).
