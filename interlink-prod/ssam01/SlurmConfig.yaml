@@ -1,4 +1,4 @@
-# interLink SLURM sidecar — prod config for ssam01.vm.accre.dev
+# interLink SLURM sidecar — prod config for gw30.vm.accre.dev
 # Install at /etc/interlink/SlurmConfig.yaml on ssam01 (default SLURMCONFIGPATH).
 # Verify the sbatch/scancel/squeue/sinfo and apptainer paths on the real box:
 #   command -v sbatch scancel squeue sinfo apptainer
