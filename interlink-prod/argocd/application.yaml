@@ -42,7 +42,7 @@ spec:
         include: csr-approver.yaml
     # the virtual node itself (interLink API + virtual-kubelet, one pod)
     - chart: interlink
-      repoURL: oci://ghcr.io/interlink-hq/interlink-helm-chart
+      repoURL: https://interlink-hq.github.io/interlink-helm-chart/
       targetRevision: 0.6.2
       helm:
         releaseName: interlink
