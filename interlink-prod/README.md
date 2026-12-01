@@ -111,6 +111,17 @@ ssam01 through the ingress, i.e. `curl http://<svc>-<ns>.k8s.vampire/...`.
   `singularity-options`, `pre-exec`, `flavor`, ...). `singularity-mounts`/
   `singularity-options` values are appended to the apptainer line RAW —
   include the flag itself, e.g. `--bind /path:/path:ro`.
+- **Shared storage = hostPath with the SLURM-side path.** CephFS may be mounted
+  under a DIFFERENT name inside k8s (CSI mount paths are irrelevant to
+  interLink — nothing on the compute node uses them). In pod specs targeting
+  the virtual node, `hostPath.path` and `singularity-mounts` bind sources are
+  resolved **on the compute node**, so the canonical string is
+  `/mnt/ceph/home/mltfpilot/...`. Data flows naturally between k8s-native
+  pods (their own mount name) and SLURM jobs (ours) — same CephFS, two views.
+- **Never give a virtual-node pod a PVC.** CSI volumes are never mounted —
+  there is no kubelet on the compute node to attach them, and no error is
+  raised: the container simply starts with an empty/missing path. Use
+  hostPath (above) or configmaps/secrets (those ship as content via the API).
 - Images: `docker://...` pulled by apptainer ON THE COMPUTE NODE — nodes need
   registry egress, or host prebuilt SIFs under `/mnt/ceph/home/mltfpilot`
   (CephFS = visible everywhere) and reference the absolute path; ImagePrefix
