@@ -72,6 +72,21 @@ NodePorts needed with the stock ingress template.)
 
 ## 5. Virtual node (k8s)
 
+**See-before-you-believe (applies nothing):**
+```bash
+helm template interlink oci://ghcr.io/interlink-hq/interlink-helm-chart/interlink \
+  --version 0.6.2 -n interlink -f k8s/values.yaml | kubectl apply --dry-run=server -f -
+```
+The server tells you every object it WOULD create and any permission you
+lack — the complete blast radius, printed: everything is namespaced to
+`interlink` except two narrowly-scoped ClusterRoles and the new node object.
+**No existing workload can land on the virtual node** — it carries taint
+`virtual-node.interlink/no-schedule`; pods must name it AND tolerate it.
+
+**Staged option:** install WITHOUT `csr-approver.yaml` first and approve the
+VK's CSR by hand (`kubectl certificate approve <csr>`) for the first days —
+that's exactly how the demo ran. Add the approver once you trust the pattern.
+
 ```bash
 helm install interlink oci://ghcr.io/interlink-hq/interlink-helm-chart/interlink \
   --version 0.6.2 -n interlink --create-namespace -f k8s/values.yaml
@@ -126,3 +141,10 @@ ssam01 through the ingress, i.e. `curl http://<svc>-<ns>.k8s.vampire/...`.
   registry egress, or host prebuilt SIFs under `/mnt/ceph/home/mltfpilot`
   (CephFS = visible everywhere) and reference the absolute path; ImagePrefix
   only applies to non-absolute image names.
+
+## 8. Rollback
+
+`./rollback.sh k8s` (helm uninstall + approver + node + CSRs) and
+`./rollback.sh ssam01` (both service variants). Idempotent; touches nothing
+outside the `interlink` namespace / the sidecar unit. Running SLURM jobs are
+deliberately NOT cancelled — read `squeue` and decide.
