@@ -19,11 +19,29 @@ actually present+writeable on **every** compute node. Run
 `ssam01/preflight-check.sh` as mltfpilot — it checks binaries, SLURM auth,
 and submits a real job that touches the path on a compute node.
 
-## 1. Sidecar account (ssam01)
+## 1. Sidecar account + SLURM client bootstrap (ssam01)
 
-`mltfpilot` must be a real SLURM-capable account: munge-authenticated,
-`sbatch`/`scancel`/`squeue` work, and its uid is consistent everywhere the
-CephFS home is mounted (it is, by definition, since the home mount is theirs).
+ssam01 is a **submit host, not a SLURM server**: it needs client tools, the
+cluster's config, and munge — no slurmctld/slurmd (keep those units disabled).
+
+```bash
+apt install slurm-wlm slurm-wlm-basic-plugins munge   # or dnf install slurm munge
+# version should match the controller (slurmctld -V); ±1 minor is fine
+# copy from an existing login node / site config management:
+#   /etc/slurm/slurm.conf        (client finds SlurmctldHost from this)
+#   /etc/munge/munge.key         (chown munge:munge; chmod 0400)
+systemctl enable --now munge
+# mltfpilot must exist here with the SAME uid the cluster knows (LDAP/SSSD =
+# automatic; manual = useradd -u <cluster-uid>). Munge signs uids; drift =
+# auth failures or wrong-owner files on CephFS.
+# firewall: ssam01 -> slurmctld:6817/tcp
+scontrol ping && sbatch --wrap='hostname'   # must work as mltfpilot
+```
+
+`mltfpilot` must also be a known account **on the cluster side** (munge-authenticated
+submit rights), and the real compute nodes need: **apptainer installed** (they run
+the containers), CephFS at `/mnt/ceph/home/mltfpilot`, and registry egress OR SIFs
+on the shared FS. `ssam01/preflight-check.sh` verifies all of it in one pass.
 
 ## 2. Binary (ssam01)
 
