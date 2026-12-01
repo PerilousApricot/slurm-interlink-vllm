@@ -1,7 +1,13 @@
-# interLink prod deploy — ssam01.vm.accre.dev + same-subnet k8s
+# interLink prod deploy — gw30.vm.accre.dev (submit host) + same-subnet k8s
 
-Deploys the interLink SLURM sidecar on `ssam01` and the virtual node (API +
-virtual-kubelet, helm chart 0.6.2, sidecar 0.6.3) in the prod cluster.
+> **Sidecar host: `gw30.vm.accre.dev`** (shared SLURM submit/login host —
+> client tools + slurm.conf + munge already live there). Directory names
+> `ssam01*/` are historical; their contents are host-agnostic. Only
+> requirements: `sbatch` works as `mltfpilot`, CephFS at the same path,
+> `:4001` reachable from the k8s nodes. ssam01 has no interLink role.
+
+Deploys the interLink SLURM sidecar on the submit host and the virtual node
+(API + virtual-kubelet, helm chart 0.6.2, sidecar 0.6.3) in the prod cluster.
 
 **Networking decided:** exposed-port pods use the chart's stock wstunnel
 ingress path. One DNS requirement: the private record

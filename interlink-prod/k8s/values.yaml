@@ -1,4 +1,4 @@
-# interLink helm values — prod, slurm host = ssam01.vm.accre.dev
+# interLink helm values — prod, slurm host = gw30.vm.accre.dev
 # Chart: oci://ghcr.io/interlink-hq/interlink-helm-chart/interlink --version 0.6.2
 # Tunnel: STOCK ingress path (chart-bundled nginx template, verified against
 # the pulled 0.6.2 chart). DNS: *.k8s.vampire must resolve to the private
@@ -13,9 +13,10 @@ interlink:
   port: 3000
   pluginEndpoint:
     # Same-subnet: the in-cluster API talks to the sidecar directly.
-    # Verify it resolves INSIDE cluster pods:
-    #   kubectl run -rm --restart=Never --image=busybox il-dns -- nslookup ssam01.vm.accre.dev
-    url: "http://ssam01.vm.accre.dev"
+    # Sidecar host = gw30 (shared SLURM submit host — where sbatch already
+    # works as mltfpilot). Verify it resolves INSIDE cluster pods:
+    #   kubectl run -rm --restart=Never --image=busybox il-dns -- nslookup gw30.vm.accre.dev
+    url: "http://gw30.vm.accre.dev"
     port: "4001"
   logging:
     verboseLogging: false
@@ -66,7 +67,7 @@ virtualNode:
       WSTUNNEL_DIR="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/interlink/wstunnel-v10.4.4"; if [ ! -x "$WSTUNNEL_DIR/wstunnel" ]; then mkdir -p "$WSTUNNEL_DIR" && curl -L -f -k https://github.com/interlink-hq/interlink-artifacts/raw/main/wstunnel/v10.4.4/linux-amd64/wstunnel -o "$WSTUNNEL_DIR/wstunnel.$$" && chmod +x "$WSTUNNEL_DIR/wstunnel.$$" && mv -f "$WSTUNNEL_DIR/wstunnel.$$" "$WSTUNNEL_DIR/wstunnel"; fi; "$WSTUNNEL_DIR/wstunnel" client --http-upgrade-path-prefix %s %s ws://%s:80 &
 
     # ALTERNATIVE worth knowing: chart 0.6.2 also ships shadowMode: "ssh"
-    # (ssh.loginHost: ssam01.vm.accre.dev, ssh.user: mltfpilot) where the
+    # (ssh.loginHost: gw30.vm.accre.dev, ssh.user: mltfpilot) where the
     # shadow pod dials OUT to the SLURM host to reach job ports — no ingress
     # and no compute-node egress at all. Kept as a comment; the ingress path
     # above is cleaner for your site.
