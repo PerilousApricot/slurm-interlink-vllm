@@ -94,6 +94,19 @@ kubectl apply -f k8s/csr-approver.yaml     # auto-approves VK serving CSRs
 kubectl get nodes                          # interlink-slurm-node Ready within ~2 min
 ```
 
+### ArgoCD
+
+`argocd/application.yaml` is the Application manifest: multi-source (OCI
+chart 0.6.2 + this repo's `values.yaml` + `csr-approver.yaml`), manual-sync
+posture until the smoke test passes, then flip on `automated` (prune +
+selfHeal). Under Argo:
+- changes flow via **git commits to `values.yaml`** → Argo diff shows them;
+  the "helm upgrade doesn't restart the VK" trap persists under Argo too —
+  values edits that need a pod restart still need `kubectl rollout restart`.
+- **rollback = revert the commit** (or `argocd app rollback`); don't
+  `helm uninstall` by hand while the app is managed — selfHeal would put it
+  back. For full teardown, delete the Application first, then rollback.sh.
+
 Helm-chart pitfalls we validated the hard way:
 - `helm upgrade` does NOT restart the VK pod on values change →
   `kubectl rollout restart deploy -n interlink <vk-deploy>` manually.

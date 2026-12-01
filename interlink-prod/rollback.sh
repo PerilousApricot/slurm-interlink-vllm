@@ -7,6 +7,9 @@
 set -uo pipefail
 
 k8s_rollback() {
+  # If the app is managed by ArgoCD, delete the Application FIRST (kubectl
+  # delete application interlink -n argocd) — otherwise selfHeal re-creates
+  # everything this function tears down.
   echo "! context: $(kubectl config current-context)"
   kubectl delete -f k8s/csr-approver.yaml --ignore-not-found
   helm uninstall interlink -n interlink 2>/dev/null || true

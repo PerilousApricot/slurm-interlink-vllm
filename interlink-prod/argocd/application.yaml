@@ -1,0 +1,66 @@
+# ArgoCD Application for the interLink virtual node.
+#
+# Multi-source app (ArgoCD >= 2.9, needed anyway for the OCI chart source):
+#   1. this git repo, aliased `values`   -> supplies k8s/values.yaml
+#   2. this git repo, directory source   -> applies k8s/csr-approver.yaml only
+#   3. upstream OCI helm chart, pinned   -> interlink chart 0.6.2; component
+#      images pinned to 0.6.3 inside values.yaml (bump chart+values+sidecar
+#      together — see README "version triple")
+#
+# Ships in MANUAL-SYNC posture: flip on `automated` after the smoke test in
+# ../README.md step 6 passes. Note selfHeal:true then means drift on the
+# pinned images gets reverted to git — which is the point.
+#
+# Assumes this repo is public or already credentialed in ArgoCD (the OCI chart
+# is anonymous-pull). Adjust metadata.namespace if your apps don't live in
+# `argocd`.
+#
+# Health-check note: after any VK pod restart, the node flips NotReady for up
+# to ~1 min until the csr-approver CronJob runs, so the app can briefly show
+# Degraded. If you'd rather not page on that, add under spec:
+#   ignoreNodeLabels / health checks are per-resource; simplest is to alert on
+#   `interlink-slurm-node` NotReady for > 5 min instead of > 1 min.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: interlink
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    # values source (referenced by the helm source below via $values:)
+    - repoURL: https://github.com/PerilousApricot/slurm-interlink-vllm.git
+      targetRevision: main
+      ref: values
+    # plain manifests the chart doesn't ship (CSR approver CronJob + RBAC).
+    # `include` keeps the directory source from trying to apply values.yaml.
+    - repoURL: https://github.com/PerilousApricot/slurm-interlink-vllm.git
+      targetRevision: main
+      path: interlink-prod/k8s
+      directory:
+        recurse: false
+        include: csr-approver.yaml
+    # the virtual node itself (interLink API + virtual-kubelet, one pod)
+    - chart: interlink
+      repoURL: oci://ghcr.io/interlink-hq/interlink-helm-chart
+      targetRevision: 0.6.2
+      helm:
+        releaseName: interlink
+        valueFiles:
+          - $values:interlink-prod/k8s/values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: interlink
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      backoff:
+        duration: 5s
+        factor: 2
+        maxSteps: 5
+    # WEEK ONE: sync by hand (`argocd app sync interlink` / UI) so every
+    # change is a conscious act. When ready, uncomment:
+    # automated:
+    #   prune: true
+    #   selfHeal: true
