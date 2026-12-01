@@ -6,7 +6,7 @@ fail=0
 ok()  { echo "  OK   $*"; }
 bad() { echo "  FAIL $*"; fail=1; }
 
-ROOT=/mnt/ceph/home/mltfpilot/.interlink/jobs
+ROOT="${ROOT:-/mnt/ceph/home/mltfpilot/.interlink/jobs}"   # override: ROOT=/some/shared/path
 
 echo "== paths/binaries on ssam01 =="
 for b in sbatch scancel squeue sinfo apptainer; do
