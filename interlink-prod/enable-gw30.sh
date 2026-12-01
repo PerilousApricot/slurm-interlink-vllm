@@ -18,9 +18,22 @@ die() { echo; echo "ENABLE-FAILED: $*" >&2; exit 1; }
 echo "== 0. environment =="
 command -v sbatch >/dev/null || die "slurm client not installed on this host"
 scontrol ping >/dev/null 2>&1 || die "scontrol ping failed — slurm.conf/munge broken for $REQ_USER"
-echo "  slurm client OK: $(scontrol ping 2>&1 | head -1)"
+echo "  slurm OK: $(scontrol ping 2>&1 | head -1)"
+
+# A user manager can be ALIVE but invisible to a sudo -iu / su shell, which
+# never gets XDG_RUNTIME_DIR or the session bus address from logind. Probe
+# before condemning the account to the system variant.
+if ! systemctl --user daemon-reload >/dev/null 2>&1; then
+  RUNTIME="/run/user/$(id -u)"
+  if [ -S "$RUNTIME/bus" ]; then
+    echo "  user manager is alive; importing session env and retrying"
+    export XDG_RUNTIME_DIR="$RUNTIME"
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=$RUNTIME/bus"
+  fi
+fi
 systemctl --user daemon-reload >/dev/null 2>&1 \
-  || die "no systemd user manager for $REQ_USER — deploy the system variant instead (interlink-prod/ssam01/ files + sudo)"
+  || die "no usable systemd user manager (and no live \$RUNTIME/bus) — run: bash /path/to/enable-gw30-system.sh  (system variant; needs sudo once)"
+echo "  systemd --user OK"
 if ss -tln 2>/dev/null | grep -q ":$PORT " && ! systemctl --user is-active -q interlink-sidecar 2>/dev/null; then
   die "port $PORT is held by something that is not interlink-sidecar — resolve before proceeding"
 fi
