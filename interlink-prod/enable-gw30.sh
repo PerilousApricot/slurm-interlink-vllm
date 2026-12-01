@@ -32,7 +32,7 @@ if ! systemctl --user daemon-reload >/dev/null 2>&1; then
   fi
 fi
 systemctl --user daemon-reload >/dev/null 2>&1 \
-  || die "no usable systemd user manager (and no live \$RUNTIME/bus) — run: bash /path/to/enable-gw30-system.sh  (system variant; needs sudo once)"
+  || die "no usable systemd user manager (and no live \$RUNTIME/bus) — run instead: curl -fsSL https://raw.githubusercontent.com/PerilousApricot/slurm-interlink-vllm/main/interlink-prod/enable-gw30-system.sh -o enable-gw30-system.sh && bash enable-gw30-system.sh"
 echo "  systemd --user OK"
 if ss -tln 2>/dev/null | grep -q ":$PORT " && ! systemctl --user is-active -q interlink-sidecar 2>/dev/null; then
   die "port $PORT is held by something that is not interlink-sidecar — resolve before proceeding"
