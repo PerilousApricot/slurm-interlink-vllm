@@ -1,19 +1,19 @@
 # ArgoCD Application for the interLink virtual node.
 #
-# Multi-source app (ArgoCD >= 2.9, needed anyway for the OCI chart source):
+# Multi-source app (ArgoCD >= 2.6 for multi-source; NO OCI needed):
 #   1. this git repo, aliased `values`   -> supplies k8s/values.yaml
 #   2. this git repo, directory source   -> applies k8s/csr-approver.yaml only
-#   3. upstream OCI helm chart, pinned   -> interlink chart 0.6.2; component
-#      images pinned to 0.6.3 inside values.yaml (bump chart+values+sidecar
+#   3. upstream HELM REPO (github pages) -> interlink chart 0.6.2; verified
+#      byte-identical contents to the OCI-published chart; component images
+#      pinned to 0.6.3 inside values.yaml (bump chart+values+sidecar
 #      together — see README "version triple")
 #
 # Ships in MANUAL-SYNC posture: flip on `automated` after the smoke test in
 # ../README.md step 6 passes. Note selfHeal:true then means drift on the
 # pinned images gets reverted to git — which is the point.
 #
-# Assumes this repo is public or already credentialed in ArgoCD (the OCI chart
-# is anonymous-pull). Adjust metadata.namespace if your apps don't live in
-# `argocd`.
+# Assumes this repo is public or already credentialed in ArgoCD (the helm repo
+# is anonymous). Adjust metadata.namespace if your apps don't live in `argocd`.
 #
 # Health-check note: after any VK pod restart, the node flips NotReady for up
 # to ~1 min until the csr-approver CronJob runs, so the app can briefly show
@@ -40,9 +40,12 @@ spec:
       directory:
         recurse: false
         include: csr-approver.yaml
-    # the virtual node itself (interLink API + virtual-kubelet, one pod)
-    - chart: interlink
-      repoURL: https://interlink-hq.github.io/interlink-helm-chart/
+    # the virtual node itself (interLink API + virtual-kubelet, one pod).
+    # Plain https helm repo — the OCI form (oci://ghcr.io/interlink-hq/
+    # interlink-helm-chart with chart: interlink) serves a byte-identical
+    # chart, but ArgoCD's OCI source handling is fussier; don't use it here.
+    - repoURL: https://interlink-hq.github.io/interlink-helm-chart/
+      chart: interlink
       targetRevision: 0.6.2
       helm:
         releaseName: interlink

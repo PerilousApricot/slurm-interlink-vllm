@@ -90,6 +90,13 @@ that's exactly how the demo ran. Add the approver once you trust the pattern.
 ```bash
 helm install interlink oci://ghcr.io/interlink-hq/interlink-helm-chart/interlink \
   --version 0.6.2 -n interlink --create-namespace -f k8s/values.yaml
+# NOTE the full OCI ref includes the chart name (/interlink) — the bare
+# interlink-helm-chart path 404s. For ArgoCD use the https repo instead
+# (argocd/application.yaml): https://interlink-hq.github.io/interlink-helm-chart/
+# — same chart contents, no OCI weirdness. CLI equivalent:
+#   helm repo add interlink https://interlink-hq.github.io/interlink-helm-chart/
+#   helm install interlink interlink/interlink --version 0.6.2 \
+#     -n interlink --create-namespace -f k8s/values.yaml
 kubectl apply -f k8s/csr-approver.yaml     # auto-approves VK serving CSRs
 kubectl get nodes                          # interlink-slurm-node Ready within ~2 min
 ```
