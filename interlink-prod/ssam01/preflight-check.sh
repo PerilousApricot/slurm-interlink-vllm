@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Preflight for the interLink sidecar on ssam01 — run as mltfpilot BEFORE
+# Preflight for the interLink sidecar on the submit host (gw30) — run as mltfpilot BEFORE
 # enabling the service. The shared FS is the CephFS home: /mnt/ceph/home/mltfpilot.
 set -uo pipefail
 fail=0
@@ -21,19 +21,24 @@ echo "== shared FS on ssam01 =="
 mkdir -p "$ROOT" && touch "$ROOT/.rw" && rm -f "$ROOT/.rw" \
   && ok "$ROOT writable" || bad "$ROOT not writable"
 
-echo "== shared FS on a compute node (the one that bites later) =="
+echo "== shared FS + apptainer on a compute node (the checks that bite later) =="
 # sbatch a real job that proves the mount is present+writeable WHERE THE JOB
-# RUNS, and lands its answer back on CephFS where ssam01 can read it.
+# RUNS, and that a container runtime exists there. Answer lands on CephFS.
 if OUT=$(mktemp "$ROOT/.preflight.XXXXXX" 2>/dev/null); then
 job=$(sbatch --parsable --output="$OUT" \
-  --wrap='hostname && test -w '"$ROOT"' && echo MOUNT-OK' 2>&1)
+  --wrap='hostname; if test -w '"$ROOT"'; then echo MOUNT-OK; fi; if command -v apptainer >/dev/null 2>&1 || command -v singularity >/dev/null 2>&1; then echo APPTAINER-OK; else echo APPTAINER-MISSING; fi' 2>&1)
 if [ -n "$job" ] && [ "${job//[^0-9]/}" = "$job" ]; then
   scontrol wait_jobid="$job" MaxWait=120 >/dev/null 2>&1 || true
+  NODE=$(head -1 "$OUT" 2>/dev/null)
   if grep -q MOUNT-OK "$OUT" 2>/dev/null; then
-    # hostname prints on the line before MOUNT-OK
-    ok "compute node $(grep -B1 MOUNT-OK "$OUT" | head -1) sees+writes $ROOT (job $job)"
+    ok "compute node $NODE sees+writes $ROOT (job $job)"
   else
     bad "job $job did not confirm $ROOT — ceph not mounted/writable on compute nodes; state: $(cat "$OUT" 2>/dev/null)"
+  fi
+  if grep -q APPTAINER-OK "$OUT" 2>/dev/null; then
+    ok "compute node $NODE has apptainer/singularity on PATH"
+  else
+    bad "compute node $NODE has NO apptainer/singularity on PATH — jobs will exit 127 (fix SlurmConfig SingularityPath or install it)"
   fi
   squeue -j "$job" -h 2>/dev/null | grep -q . && scancel "$job" 2>/dev/null
 else
