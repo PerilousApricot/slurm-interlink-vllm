@@ -28,7 +28,7 @@ metadata:
 spec:
   project: default
   sources:
-    # values source (referenced by the helm source below via $values:)
+    # values source (referenced by the helm source below via $values/)
     - repoURL: https://github.com/PerilousApricot/slurm-interlink-vllm.git
       targetRevision: main
       ref: values
@@ -50,7 +50,7 @@ spec:
       helm:
         releaseName: interlink
         valueFiles:
-          - $values:interlink-prod/k8s/values.yaml
+          - $values/interlink-prod/k8s/values.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: interlink
